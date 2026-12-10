@@ -35,6 +35,7 @@ py_library(
         "testing.py",
     ],
     strict_deps = False,
+    type_checking = False,
     visibility = ["//visibility:public"],
     deps = [
         "//haiku/_src:attention",

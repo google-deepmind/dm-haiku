@@ -59,6 +59,17 @@ class RecurrentTest(parameterized.TestCase):
     if unroll == recurrent.static_unroll and "unroll" in unroll_kwargs:
       self.skipTest("static_unroll does not have an unroll parameter")
 
+  @parameterized.parameters(True, False)
+  def test_static_unroll_mismatched_time(self, time_major):
+    def core(inputs, state):
+      return inputs, state
+
+    inputs = (jnp.ones((2, 4)), jnp.ones((3, 4)))
+    if not time_major:
+      inputs = jax.tree.map(jnp.transpose, inputs)
+    with self.assertRaisesRegex(ValueError, "time dimension"):
+      recurrent.static_unroll(core, inputs, (), time_major=time_major)
+
   def test_add_batch(self):
     sample_tree = dict(
         a=[jnp.zeros([]), jnp.zeros([1])],

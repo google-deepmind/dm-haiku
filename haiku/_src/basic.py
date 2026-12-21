@@ -210,8 +210,7 @@ def merge_leading_dims(x, num_dims):
   if not ndim_at_least(x, num_dims):
     return x
 
-  # TODO(tomhennigan) Pass dtype here to account for empty slices.
-  new_shape = (np.prod(x.shape[:num_dims]),) + x.shape[num_dims:]
+  new_shape = (np.prod(x.shape[:num_dims], dtype=int),) + x.shape[num_dims:]
   return x.reshape(new_shape)
 
 

@@ -159,7 +159,18 @@ class BasicTest(parameterized.TestCase):
   def test_batchapply_raises(self):
     with self.assertRaisesRegex(ValueError, "requires at least one input"):
       basic.BatchApply(lambda: 1)()
-
+      
+    def test_merge_leading_dims_zero(self):
+      x = jnp.ones([2, 3])
+      out = basic.merge_leading_dims(x, 0)
+      self.assertEqual(out.shape, (1, 2, 3))
+      np.testing.assert_array_equal(out, x[None])
+      
+    def test_batchapply_zero_dims(self):
+      x = jnp.ones([2, 3])
+      out = basic.BatchApply(lambda t: 3 * t, num_dims=0)(x)
+      np.testing.assert_array_equal(out, 3 * x)
+    
   def test_expand_apply(self):
 
     def raises(a, b):

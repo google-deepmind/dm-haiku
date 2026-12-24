@@ -70,6 +70,61 @@ class MultiHeadAttentionTest(parameterized.TestCase):
             query, key, value, mask=causal_mask)
     self.assertEqual(mha.shape, (seq_len, model_size))
 
+  @parameterized.product(
+      dtype=(jnp.float16, jnp.bfloat16, jnp.float32),
+      mask_dtype=(jnp.bool_, jnp.int32),
+      use_jit=(False, True),
+  )
+  def test_fully_masked_attention_row(self, dtype, mask_dtype, use_jit):
+    def forward(value, mask):
+      query = key = jnp.zeros_like(value)
+      return attention.MultiHeadAttention(
+          num_heads=2, key_size=1, model_size=1,
+          with_bias=False, w_init=initializers.Constant(1.0))(
+              query, key, value, mask=mask)
+
+    value = jnp.array([[1.], [2.], [3.]], dtype=dtype)
+    mask = jnp.array([[[1, 0, 0], [0, 0, 0], [1, 1, 1]]], dtype=mask_dtype)
+    init, apply = transform.transform(forward)
+    params = init(jax.random.PRNGKey(42), value, mask)
+
+    def output(values):
+      return apply(params, None, values, mask)
+
+    if use_jit:
+      output = jax.jit(output)
+    actual = output(value)
+    expected = jnp.array([[2.], [0.], [4.]], dtype=dtype)
+    self.assertTrue(jnp.allclose(actual, expected, rtol=0.01, atol=0.01))
+    gradient = jax.grad(lambda values: jnp.sum(output(values)))(value)
+    expected_gradient = jnp.array([[8/3], [2/3], [2/3]], dtype=dtype)
+    self.assertTrue(jnp.allclose(
+        gradient, expected_gradient, rtol=0.01, atol=0.01))
+
+  @parameterized.parameters(jnp.float16, jnp.float32)
+  def test_fully_masked_row_bias_and_qkv_gradient(self, dtype):
+    def forward(q, k, v):
+      mask = jnp.array([[[True, False], [False, False]]])
+      return attention.MultiHeadAttention(
+          num_heads=2, key_size=1, model_size=1,
+          w_init=initializers.Constant(1.0),
+          b_init=initializers.Constant(0.5))(q, k, v, mask=mask)
+
+    q = jnp.array([[1.], [2.]], dtype=dtype)
+    k = jnp.array([[3.], [4.]], dtype=dtype)
+    v = jnp.array([[5.], [6.]], dtype=dtype)
+    init, apply = transform.transform(forward)
+    params = init(jax.random.PRNGKey(42), q, k, v)
+
+    def masked_output(q, k, v):
+      return apply(params, None, q, k, v)[1].sum()
+
+    val, grads = jax.jit(jax.value_and_grad(masked_output, argnums=(0, 1, 2)))(
+        q, k, v)
+    self.assertEqual(val, 0.5)  # Only the output projection bias remains.
+    for grad in grads:
+      self.assertTrue(jnp.all(grad == 0))
+
   @test_utils.transform_and_run
   def test_different_seq_lengths(self):
     query = jnp.zeros((2, 3))

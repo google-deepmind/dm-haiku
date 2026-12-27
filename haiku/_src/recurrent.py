@@ -122,11 +122,15 @@ def static_unroll(core, input_sequence, initial_state, time_major=True):
   """
   output_sequence = []
   time_axis = 0 if time_major else 1
-  num_steps = jax.tree.leaves(input_sequence)[0].shape[time_axis]
+  input_sequence, treedef = jax.tree.flatten(input_sequence)
+  lengths = [x.shape[time_axis] for x in input_sequence]
+  num_steps = lengths[0]
+  if any(length != num_steps for length in lengths):
+    raise ValueError(
+        f"All inputs must have the same time dimension, got {lengths}.")
   state = initial_state
 
   # Using jnp.unstack allows JAX to use an efficient VJP rule for the slicing.
-  input_sequence, treedef = jax.tree.flatten(input_sequence)
   input_sequence = [jnp.unstack(x, axis=time_axis) for x in input_sequence]
 
   for t in range(num_steps):
